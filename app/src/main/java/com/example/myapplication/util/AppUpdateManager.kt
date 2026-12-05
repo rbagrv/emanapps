@@ -60,7 +60,6 @@ object PosAppUpdateManager {
     private const val D1_AUTH_TOKEN = "Bearer cfat_fRTPrXdOjVACm5ibMRhczAs5tNjKlgxmgomAyuyO58760cf8"
     private const val UPDATE_CHANNEL_ID = "emanager_pos_updates"
     private const val UPDATE_NOTIFICATION_ID = 9001
-    private const val GITHUB_AUTH_TOKEN = "token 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"
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -115,7 +114,6 @@ object PosAppUpdateManager {
         return try {
             val request = Request.Builder()
                 .url("$UPDATES_MANIFEST_URL?nocache=${System.currentTimeMillis()}")
-                .header("Authorization", GITHUB_AUTH_TOKEN)
                 .header("Cache-Control", "no-cache")
                 .build()
             val response = httpClient.newCall(request).execute()
@@ -238,10 +236,6 @@ object PosAppUpdateManager {
                 val requestBuilder = Request.Builder()
                     .url(normalizedUrl)
                     .header("User-Agent", "e-Manager-POS-Android")
-
-                if (normalizedUrl.contains("github.com") || normalizedUrl.contains("raw.githubusercontent.com")) {
-                    requestBuilder.header("Authorization", GITHUB_AUTH_TOKEN)
-                }
 
                 val response = httpClient.newCall(requestBuilder.build()).execute()
                 if (!response.isSuccessful) {

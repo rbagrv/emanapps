@@ -60,7 +60,6 @@ object AppUpdateManager {
     private const val D1_QUERY_URL = "https://api.cloudflare.com/client/v4/accounts/${D1ApiClient.CF_ACCOUNT_ID}/d1/database/${D1ApiClient.CF_D1_DATABASE_ID}/query"
     private const val UPDATE_CHANNEL_ID = "emanager_business_updates"
     private const val UPDATE_NOTIFICATION_ID = 9002
-    private const val GITHUB_AUTH_TOKEN = "token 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"
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -115,7 +114,6 @@ object AppUpdateManager {
         return try {
             val request = Request.Builder()
                 .url("$UPDATES_MANIFEST_URL?nocache=${System.currentTimeMillis()}")
-                .header("Authorization", GITHUB_AUTH_TOKEN)
                 .header("Cache-Control", "no-cache")
                 .build()
             val response = httpClient.newCall(request).execute()
@@ -238,10 +236,6 @@ object AppUpdateManager {
                 val requestBuilder = Request.Builder()
                     .url(normalizedUrl)
                     .header("User-Agent", "e-Manager-Sahibkar-Android")
-
-                if (normalizedUrl.contains("github.com") || normalizedUrl.contains("raw.githubusercontent.com")) {
-                    requestBuilder.header("Authorization", GITHUB_AUTH_TOKEN)
-                }
 
                 val response = httpClient.newCall(requestBuilder.build()).execute()
                 if (!response.isSuccessful) {

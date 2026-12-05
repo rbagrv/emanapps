@@ -294,6 +294,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
     init {
+        ApiClient.setTenantId(activeTenantId)
         val savedToken = prefs.getString("erp_token", null)
         if (!savedToken.isNullOrBlank()) {
             ApiClient.setAuthToken(savedToken)
@@ -344,7 +345,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         val createdAtStr = doc.getString("createdAt")
                         val timestamp = if (!createdAtStr.isNullOrBlank()) {
                             try {
-                                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault()).parse(createdAtStr)?.time ?: System.currentTimeMillis()
+                                val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+                                if (createdAtStr.endsWith("Z")) {
+                                    fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                }
+                                fmt.parse(createdAtStr.removeSuffix("Z"))?.time ?: System.currentTimeMillis()
                             } catch (_: Exception) {
                                 doc.getDate("timestamp")?.time ?: System.currentTimeMillis()
                             }
@@ -538,12 +543,18 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTenant(tenant: Tenant) {
         _selectedTenant.value = tenant
         _companyName.value = tenant.name
+        ApiClient.setTenantId(tenant.id)
         prefs.edit()
             .putString("erp_tenant_id", tenant.id)
             .putString("erp_tenant_name", tenant.name)
             .apply()
 
         setupFirestoreSync()
+        if (_isErpConnected.value) {
+            viewModelScope.launch {
+                repository.fetchProductsFromErp()
+            }
+        }
 
         if (_savedPin.value.isNullOrBlank()) {
             _appStage.value = AppStage.PIN_SETUP
@@ -560,6 +571,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isTenantDocActive(tDoc: com.google.firebase.firestore.DocumentSnapshot): Boolean {
+        if (!tDoc.exists()) return false
+        if (tDoc.getBoolean("isDeleted") == true || tDoc.getBoolean("deleted") == true) return false
+        if (tDoc.getBoolean("isActive") == false) return false
+        val status = tDoc.getString("status")?.lowercase(Locale.ROOT) ?: ""
+        if (status == "deleted" || status == "archived" || status == "inactive" || status == "deaktiv") return false
+        val name = tDoc.getString("name")
+        return !name.isNullOrBlank()
+    }
+
     fun checkUserTenantsAfterLogin(uid: String, onFinished: () -> Unit) {
         firestore.collection("users").document(uid).get()
             .addOnSuccessListener { doc ->
@@ -570,31 +591,73 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         prefs.edit().putString("cashier_name", displayName).apply()
                     }
 
+                    val userRole = doc.getString("role") ?: "user"
                     @Suppress("UNCHECKED_CAST")
-                    val authorizedTenants = doc.get("authorizedTenants") as? List<String> ?: emptyList()
+                    val hiddenTenants = (doc.get("hiddenTenants") as? List<String> ?: emptyList()).toSet()
+                    @Suppress("UNCHECKED_CAST")
+                    val rawAuthorized = doc.get("authorizedTenants") as? List<String> ?: emptyList()
+                    val authorizedTenants = rawAuthorized.filter { !hiddenTenants.contains(it) }
                     val companyNameStr = doc.getString("companyName") ?: doc.getString("tenantName")
 
-                    if (authorizedTenants.size > 1) {
+                    if (userRole == "system_admin" && authorizedTenants.isEmpty()) {
+                        firestore.collection("tenants").limit(30).get()
+                            .addOnSuccessListener { snap ->
+                                val tenantsList = snap.documents
+                                    .filter { isTenantDocActive(it) && !hiddenTenants.contains(it.id) }
+                                    .map { tDoc ->
+                                        Tenant(
+                                            id = tDoc.id,
+                                            name = tDoc.getString("name") ?: tDoc.id,
+                                            voen = tDoc.getString("voen")
+                                        )
+                                    }
+                                _availableTenants.value = tenantsList
+                                if (tenantsList.size == 1) {
+                                    selectTenant(tenantsList.first())
+                                } else if (tenantsList.size > 1) {
+                                    _appStage.value = AppStage.TENANT_SELECT
+                                } else {
+                                    proceedToPinOrMain()
+                                }
+                                onFinished()
+                            }
+                            .addOnFailureListener {
+                                proceedToPinOrMain()
+                                onFinished()
+                            }
+                    } else if (authorizedTenants.size > 1) {
                         val tenantsList = mutableListOf<Tenant>()
                         var fetchedCount = 0
                         for (tId in authorizedTenants) {
                             firestore.collection("tenants").document(tId).get()
                                 .addOnSuccessListener { tDoc ->
-                                    val name = tDoc.getString("name") ?: tId
-                                    val voen = tDoc.getString("voen")
-                                    tenantsList.add(Tenant(id = tId, name = name, voen = voen))
+                                    if (isTenantDocActive(tDoc)) {
+                                        val name = tDoc.getString("name") ?: tId
+                                        val voen = tDoc.getString("voen")
+                                        tenantsList.add(Tenant(id = tId, name = name, voen = voen))
+                                    }
                                     fetchedCount++
                                     if (fetchedCount == authorizedTenants.size) {
-                                        _availableTenants.value = tenantsList
-                                        _appStage.value = AppStage.TENANT_SELECT
+                                        val cleanList = tenantsList.distinctBy { it.id }
+                                        _availableTenants.value = cleanList
+                                        if (cleanList.size == 1) {
+                                            selectTenant(cleanList.first())
+                                        } else if (cleanList.isNotEmpty()) {
+                                            _appStage.value = AppStage.TENANT_SELECT
+                                        } else {
+                                            proceedToPinOrMain()
+                                        }
                                         onFinished()
                                     }
                                 }
                                 .addOnFailureListener {
                                     fetchedCount++
                                     if (fetchedCount == authorizedTenants.size) {
-                                        if (tenantsList.isNotEmpty()) {
-                                            _availableTenants.value = tenantsList
+                                        val cleanList = tenantsList.distinctBy { it.id }
+                                        if (cleanList.size == 1) {
+                                            selectTenant(cleanList.first())
+                                        } else if (cleanList.isNotEmpty()) {
+                                            _availableTenants.value = cleanList
                                             _appStage.value = AppStage.TENANT_SELECT
                                         } else {
                                             proceedToPinOrMain()
@@ -607,9 +670,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         val tId = authorizedTenants.first()
                         firestore.collection("tenants").document(tId).get()
                             .addOnSuccessListener { tDoc ->
-                                val name = tDoc.getString("name") ?: (companyNameStr ?: "Şirkət")
-                                val voen = tDoc.getString("voen")
-                                selectTenant(Tenant(id = tId, name = name, voen = voen))
+                                if (isTenantDocActive(tDoc)) {
+                                    val name = tDoc.getString("name") ?: (companyNameStr ?: "Şirkət")
+                                    val voen = tDoc.getString("voen")
+                                    selectTenant(Tenant(id = tId, name = name, voen = voen))
+                                } else {
+                                    proceedToPinOrMain()
+                                }
                                 onFinished()
                             }
                             .addOnFailureListener {
@@ -1070,14 +1137,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             .document(invoiceNumber)
             .set(firestoreTx)
 
-        // 2. Reduce stock for items in Room and Firestore
+        // 2. Reduce (or restore on return) stock in Room (and Firestore when offline/not using ERP REST)
         items.forEach { cartItem ->
             val p = cartItem.product
-            val newQty = (p.stockQuantity - cartItem.quantity).coerceAtLeast(0.0)
-            firestore.collection("tenants").document(tId)
-                .collection("products")
-                .document(p.id)
-                .update("stockQuantity", newQty)
+            val delta = if (cartItem.isReturn) cartItem.quantity.toDouble() else -cartItem.quantity.toDouble()
+            val newQty = (p.stockQuantity + delta).coerceAtLeast(0.0)
+            if (!_isErpConnected.value) {
+                firestore.collection("tenants").document(tId)
+                    .collection("products")
+                    .document(p.id)
+                    .update(mapOf("stockQuantity" to newQty, "stock" to newQty))
+            }
 
             viewModelScope.launch(Dispatchers.IO) {
                 try {
@@ -1089,13 +1159,21 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // 3. Submit Sale to REST API / Offline DB
+        val normalizedPaymentType = when (paymentType) {
+            "Nağd" -> "cash"
+            "Kart" -> "card"
+            "Nisyə" -> "debt"
+            "Qarışıq" -> "split"
+            else -> "cash"
+        }
         val saleRequest = SaleRequest(
-            paymentType = paymentType,
+            idempotencyKey = invoiceNumber,
+            paymentType = normalizedPaymentType,
             totalAmount = currentTotal,
             cashierName = cashierName,
             cashboxCode = "POS-ANDROID-01",
             customerName = custName,
-            notes = "Mobil POS satışı",
+            notes = "Mobil POS satışı ($paymentType)",
             items = items.map { cartItem ->
                 SaleItem(
                     productId = cartItem.product.id,
@@ -1320,11 +1398,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _connectionStatusMessage.value = "ERP sisteminə qoşulur..."
         viewModelScope.launch {
             try {
+                val targetTenantId = activeTenantId.takeIf { it.isNotBlank() && it != "demo_tenant_01" }
                 val response = apiService.login(
                     LoginRequest(
                         email = _erpEmail.value,
                         password = _erpPassword.value,
-                        apiKey = activeTenantId
+                        tenantId = targetTenantId,
+                        apiKey = null
                     )
                 )
                 if (response.isSuccessful && response.body()?.success == true) {
@@ -1333,6 +1413,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
                     if (token != null) {
                         ApiClient.setAuthToken(token)
+                        body.tenant?.id?.let { resolvedTenantId ->
+                            ApiClient.setTenantId(resolvedTenantId)
+                            prefs.edit().putString("erp_tenant_id", resolvedTenantId).apply()
+                        }
                         _isErpConnected.value = true
                         _companyName.value = body.tenant?.name ?: "Şirkət"
                         _connectionStatusMessage.value = "Uğurla qoşuldu: ${_companyName.value}"
@@ -1427,11 +1511,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _erpEmail.value = trimmedEmail
         _erpPassword.value = trimmedPassword
 
-        // Fast path for demo credentials
-        if (trimmedEmail.contains("demo", ignoreCase = true) || 
-            trimmedEmail.contains("kassa", ignoreCase = true) ||
-            trimmedEmail.contains("admin", ignoreCase = true) && trimmedPassword == "admin" ||
-            trimmedPassword == "demo123") {
+        // Fast path ONLY for explicit demo credentials
+        if ((trimmedEmail.equals("demo@emanager.az", ignoreCase = true) ||
+            trimmedEmail.equals("kassa@emanager.az", ignoreCase = true) ||
+            trimmedEmail.equals("admin", ignoreCase = true)) &&
+            (trimmedPassword == "demo123" || trimmedPassword == "admin")) {
             loginAsDemoCashier()
             onResult(true, null)
             return
@@ -1451,7 +1535,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     viewModelScope.launch {
                         try {
                             val response = apiService.login(
-                                LoginRequest(email = trimmedEmail, password = trimmedPassword, apiKey = "IZrfGLfOkcwzP3RSCHzt")
+                                LoginRequest(email = trimmedEmail, password = trimmedPassword, apiKey = null)
                             )
                             if (response.isSuccessful && response.body()?.success == true) {
                                 val body = response.body()!!

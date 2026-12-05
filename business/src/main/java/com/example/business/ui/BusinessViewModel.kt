@@ -221,11 +221,12 @@ class BusinessViewModel(
             )
         }
 
+        val marginPercent = if (sum.monthSales > 0.0) (sum.monthProfit / sum.monthSales) * 100.0 else 0.0
         list.add(
             SmartInsight(
                 id = "ins_profit",
-                title = "Xalis Rentabellik ~38.4%",
-                description = "Cari ay üzrə xalis mənfəət ₼${String.format(Locale.US, "%,.0f", sum.monthProfit)} təşkil edir. Dövriyyə keçən aya nisbətən 12% artıb.",
+                title = "Xalis Rentabellik ${String.format(Locale.US, "%.1f", marginPercent)}%",
+                description = "Cari ay üzrə dövriyyə ₼${String.format(Locale.US, "%,.0f", sum.monthSales)}, xalis mənfəət isə ₼${String.format(Locale.US, "%,.0f", sum.monthProfit)} təşkil edir.",
                 type = InsightType.POSITIVE,
                 actionText = "Hesabatlara Bax"
             )
@@ -345,10 +346,11 @@ class BusinessViewModel(
             return
         }
 
-        // Fast-path demo login
-        if (trimmedEmail.contains("demo", ignoreCase = true) ||
-            trimmedEmail.contains("admin", ignoreCase = true) && trimmedPass == "admin" ||
-            trimmedPass == "demo123" || trimmedPass == "password123") {
+        // Fast-path ONLY for explicit demo credentials
+        if ((trimmedEmail.equals("demo@emanager.az", ignoreCase = true) ||
+            trimmedEmail.equals("sahibkar@emanager.az", ignoreCase = true) ||
+            trimmedEmail.equals("admin", ignoreCase = true)) &&
+            (trimmedPass == "demo123" || trimmedPass == "admin" || trimmedPass == "password123")) {
             loginAsDemoOwner()
             onResult(true, null)
             return
@@ -457,13 +459,13 @@ class BusinessViewModel(
         if (tDoc.getBoolean("isDeleted") == true || tDoc.getBoolean("deleted") == true) return false
         if (tDoc.getBoolean("isActive") == false) return false
         val status = tDoc.getString("status")?.lowercase(Locale.ROOT) ?: ""
-        if (status == "deleted" || status == "archived" || status == "inactive") return false
+        if (status == "deleted" || status == "archived" || status == "inactive" || status == "deaktiv") return false
         val name = tDoc.getString("name")
         return !name.isNullOrBlank()
     }
 
     fun loadUserTenants(uid: String) {
-        // 1. Fetch user's authorized & active tenants from Firestore (excluding deleted/non-existent docs)
+        // Fetch user's authorized, active & visible tenants from Firestore
         firestore.collection("users").document(uid).get()
             .addOnSuccessListener { doc ->
                 if (!doc.exists()) return@addOnSuccessListener
@@ -474,8 +476,12 @@ class BusinessViewModel(
                     prefs.edit().putString("owner_name", displayName).apply()
                 }
 
+                val userRole = doc.getString("role") ?: "user"
                 @Suppress("UNCHECKED_CAST")
-                val authorizedTenants = doc.get("authorizedTenants") as? List<String> ?: emptyList()
+                val hiddenTenants = (doc.get("hiddenTenants") as? List<String> ?: emptyList()).toSet()
+                @Suppress("UNCHECKED_CAST")
+                val rawAuthorized = doc.get("authorizedTenants") as? List<String> ?: emptyList()
+                val authorizedTenants = rawAuthorized.filter { !hiddenTenants.contains(it) }
 
                 if (authorizedTenants.isNotEmpty()) {
                     val tenantsList = mutableListOf<Tenant>()
@@ -512,12 +518,12 @@ class BusinessViewModel(
                                 }
                             }
                     }
-                } else {
-                    // Discover active non-deleted tenants from Firestore
-                    firestore.collection("tenants").limit(20).get()
+                } else if (userRole == "system_admin") {
+                    // System admin sees active non-deleted, non-hidden tenants
+                    firestore.collection("tenants").limit(30).get()
                         .addOnSuccessListener { snapshot ->
                             val list = snapshot.documents
-                                .filter { isTenantDocActive(it) }
+                                .filter { isTenantDocActive(it) && !hiddenTenants.contains(it.id) }
                                 .map { d ->
                                     Tenant(
                                         id = d.id,
@@ -530,33 +536,10 @@ class BusinessViewModel(
                                 selectTenant(list.first())
                             }
                         }
+                } else {
+                    _availableTenants.value = emptyList()
                 }
             }
-
-        // 2. Also check D1 REST API if session is active (only keep non-deleted tenants)
-        viewModelScope.launch {
-            try {
-                val d1Response = com.example.business.data.api.D1ApiClient.erpRestService.getTenants()
-                if (d1Response.isSuccessful && d1Response.body()?.success == true) {
-                    val d1List = d1Response.body()?.tenants?.map { dto ->
-                        Tenant(
-                            id = dto.id,
-                            name = dto.name,
-                            voen = dto.voen
-                        )
-                    } ?: emptyList()
-
-                    if (d1List.isNotEmpty()) {
-                        _availableTenants.value = d1List
-                        if (d1List.none { it.id == activeTenantId }) {
-                            selectTenant(d1List.first())
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                android.util.Log.w("BusinessVM", "D1 tenants check skipped: ${e.message}")
-            }
-        }
     }
 
     private fun checkUserTenantsAfterLogin(uid: String, onFinished: () -> Unit) {
@@ -569,11 +552,39 @@ class BusinessViewModel(
                         prefs.edit().putString("owner_name", displayName).apply()
                     }
 
+                    val userRole = doc.getString("role") ?: "user"
                     @Suppress("UNCHECKED_CAST")
-                    val authorizedTenants = doc.get("authorizedTenants") as? List<String> ?: emptyList()
+                    val hiddenTenants = (doc.get("hiddenTenants") as? List<String> ?: emptyList()).toSet()
+                    @Suppress("UNCHECKED_CAST")
+                    val rawAuthorized = doc.get("authorizedTenants") as? List<String> ?: emptyList()
+                    val authorizedTenants = rawAuthorized.filter { !hiddenTenants.contains(it) }
                     val companyNameStr = doc.getString("companyName") ?: doc.getString("tenantName")
 
-                    if (authorizedTenants.size > 1) {
+                    if (userRole == "system_admin" && authorizedTenants.isEmpty()) {
+                        firestore.collection("tenants").limit(30).get()
+                            .addOnSuccessListener { snapshot ->
+                                val list = snapshot.documents
+                                    .filter { isTenantDocActive(it) && !hiddenTenants.contains(it.id) }
+                                    .map { d ->
+                                        Tenant(
+                                            id = d.id,
+                                            name = d.getString("name") ?: d.id,
+                                            voen = d.getString("voen")
+                                        )
+                                    }
+                                _availableTenants.value = list
+                                if (list.size == 1) {
+                                    selectTenant(list.first())
+                                } else {
+                                    _appStage.value = BusinessAppStage.TENANT_SELECT
+                                }
+                                onFinished()
+                            }
+                            .addOnFailureListener {
+                                _appStage.value = BusinessAppStage.PIN_LOCK
+                                onFinished()
+                            }
+                    } else if (authorizedTenants.size > 1) {
                         val tenantsList = mutableListOf<Tenant>()
                         var fetchedCount = 0
 
@@ -634,9 +645,14 @@ class BusinessViewModel(
                                 onFinished()
                             }
                     } else {
-                        val defaultTenantId = doc.getString("tenantId") ?: "IZrfGLfOkcwzP3RSCHzt"
-                        val name = companyNameStr ?: "Müəssisə"
-                        selectTenant(Tenant(id = defaultTenantId, name = name, voen = null))
+                        val fallbackTenantId = doc.getString("tenantId")?.takeIf { it.isNotBlank() && !hiddenTenants.contains(it) }
+                        if (fallbackTenantId != null) {
+                            val name = companyNameStr ?: "Müəssisə"
+                            selectTenant(Tenant(id = fallbackTenantId, name = name, voen = null))
+                        } else {
+                            _availableTenants.value = emptyList()
+                            _appStage.value = BusinessAppStage.TENANT_SELECT
+                        }
                         onFinished()
                     }
                 } else {

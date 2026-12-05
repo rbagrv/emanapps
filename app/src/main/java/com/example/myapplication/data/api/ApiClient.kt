@@ -13,7 +13,11 @@ import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 class AuthInterceptor : Interceptor {
+    @Volatile
     var authToken: String? = null
+
+    @Volatile
+    var tenantId: String? = null
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
@@ -22,8 +26,12 @@ class AuthInterceptor : Interceptor {
 
         // Only attach tenant-id if we are not hitting the login endpoint
         // (sometimes the backend rejects tenant-id before auth)
-        if (!originalRequest.url.encodedPath.contains("api/auth/login")) {
-            requestBuilder.header("x-tenant-id", "IZrfGLfOkcwzP3RSCHzt")
+        if (!originalRequest.url.encodedPath.contains("api/auth/login") &&
+            !originalRequest.url.encodedPath.contains("api/mobile/auth/login")
+        ) {
+            tenantId?.takeIf { it.isNotBlank() }?.let { tId ->
+                requestBuilder.header("x-tenant-id", tId)
+            }
         }
 
         authToken?.let { token ->
@@ -56,7 +64,7 @@ object ApiClient {
     val authInterceptor = AuthInterceptor()
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        level = HttpLoggingInterceptor.Level.BASIC
     }
 
     private val okHttpClient = OkHttpClient.Builder()
@@ -81,5 +89,9 @@ object ApiClient {
 
     fun setAuthToken(token: String?) {
         authInterceptor.authToken = token
+    }
+
+    fun setTenantId(tenantId: String?) {
+        authInterceptor.tenantId = tenantId
     }
 }

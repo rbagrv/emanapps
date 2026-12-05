@@ -12,7 +12,10 @@ data class LoginRequest(
 
     @SerializedName("password")
     val password: String,
-    
+
+    @SerializedName("tenantId")
+    val tenantId: String? = null,
+
     @SerializedName("apiKey")
     val apiKey: String? = null
 )
@@ -26,6 +29,9 @@ data class LoginResponse(
 
     @SerializedName("tenant")
     val tenant: Tenant?,
+
+    @SerializedName("tenants")
+    val tenants: List<String>? = null,
 
     @SerializedName("user")
     val user: User?,
@@ -122,6 +128,9 @@ data class Product(
 // ==========================================
 
 data class SaleRequest(
+    @SerializedName("idempotencyKey")
+    val idempotencyKey: String? = null,
+
     @SerializedName("paymentType")
     val paymentType: String,
 

@@ -1,17 +1,17 @@
 {
   "pos": {
-    "versionCode": 35,
-    "versionName": "1.35",
-    "apkName": "e-Manager_POS_v1.35.apk",
-    "downloadUrl": "https://raw.githubusercontent.com/rbagrv/emanapps/main/APK_FAYLLARI/e-Manager_POS_v1.35.apk",
+    "versionCode": 36,
+    "versionName": "1.36",
+    "apkName": "e-Manager_POS_v1.36.apk",
+    "downloadUrl": "https://raw.githubusercontent.com/rbagrv/emanapps/main/APK_FAYLLARI/e-Manager_POS_v1.36.apk",
     "releaseNotes": "POS Kassa üçün yeni versiya, təkmilləşdirilmiş çap və avtomatik yenilənmə sistemi.",
     "forceUpdate": false
   },
   "business": {
-    "versionCode": 38,
-    "versionName": "1.37",
-    "apkName": "e-Manager_Sahibkar_v1.37.apk",
-    "downloadUrl": "https://raw.githubusercontent.com/rbagrv/emanapps/main/APK_FAYLLARI/e-Manager_Sahibkar_v1.37.apk",
+    "versionCode": 39,
+    "versionName": "1.38",
+    "apkName": "e-Manager_Sahibkar_v1.38.apk",
+    "downloadUrl": "https://raw.githubusercontent.com/rbagrv/emanapps/main/APK_FAYLLARI/e-Manager_Sahibkar_v1.38.apk",
     "releaseNotes": "Malların tam hərəkətləri hesabatı, 100% müşahidə rejimi, arxa plan spam bildirişlərinin dayandırılması və avtomatik yenilənmə düzəlişi.",
     "forceUpdate": false
   }

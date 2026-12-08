@@ -14,7 +14,7 @@ import com.example.business.R
 object NotificationHelper {
 
     private const val CHANNEL_ID = "emanager_business_channel"
-    private const val CHANNEL_NAME = "e-Manager Sahibkar Bildirişləri"
+    private const val CHANNEL_NAME = "e-Manager Bildirişləri"
     private const val CHANNEL_DESC = "ERP maliyyə, anbar və daxili komanda bildirişləri"
 
     fun createNotificationChannel(context: Context) {

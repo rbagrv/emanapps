@@ -102,7 +102,7 @@ fun SplashScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Sahibkar İdarəetmə Paneli",
+                            text = "İdarəetmə Paneli",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

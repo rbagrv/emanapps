@@ -386,7 +386,7 @@ fun AuthScreen(
                             } else {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "e-Manager Sahibkar tətbiqini açmaq üçün ana ekrandan 'e-Manager Sahibkar' ikonasını seçin.",
+                                    "e-Manager tətbiqini açmaq üçün ana ekrandan 'e-Manager' ikonasını seçin.",
                                     android.widget.Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -401,7 +401,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            "🏢 Sahibkar Proqramına Keçid (e-Manager Sahibkar)",
+                            "🏢 e-Manager Proqramına Keçid",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.secondary

@@ -155,7 +155,7 @@ object AppUpdateManager {
                     "Proqram Yenilənmələri",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "e-Manager Sahibkar yeni versiya bildirişləri"
+                    description = "e-Manager yeni versiya bildirişləri"
                 }
                 nm.createNotificationChannel(channel)
             }
@@ -170,7 +170,7 @@ object AppUpdateManager {
             )
             val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("🚀 Yeni e-Manager Sahibkar v${info.newVersionName}")
+                .setContentTitle("🚀 Yeni e-Manager v${info.newVersionName}")
                 .setContentText(info.releaseNotes)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(info.releaseNotes))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

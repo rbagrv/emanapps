@@ -621,7 +621,7 @@ fun DashboardScreen(
                             ) {
                                 Icon(Icons.Default.Lightbulb, contentDescription = null, tint = WarningOrange, modifier = Modifier.size(22.dp))
                                 Text(
-                                    text = "Sahibkarın Ağıllı Analitik Qeydləri",
+                                    text = "Ağıllı Analitik Qeydlər",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )

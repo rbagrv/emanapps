@@ -1,18 +1,18 @@
 {
   "pos": {
-    "versionCode": 37,
-    "versionName": "1.37",
-    "apkName": "e-Manager_POS_v1.37.apk",
-    "downloadUrl": "https://www.e-manager.az/api/files/mobile-apps/e-Manager_POS_v1.37.apk",
+    "versionCode": 39,
+    "versionName": "1.39",
+    "apkName": "e-Manager_POS_v1.39.apk",
+    "downloadUrl": "https://www.e-manager.az/api/files/mobile-apps/e-Manager_POS_v1.39.apk",
     "releaseNotes": "POS Kassa üçün yeni versiya, təkmilləşdirilmiş çap və avtomatik yenilənmə sistemi.",
     "forceUpdate": false
   },
   "business": {
-    "versionCode": 40,
-    "versionName": "1.39",
-    "apkName": "e-Manager_Sahibkar_v1.39.apk",
-    "downloadUrl": "https://www.e-manager.az/api/files/mobile-apps/e-Manager_Sahibkar_v1.39.apk",
-    "releaseNotes": "Malların tam hərəkətləri hesabatı, 100% müşahidə rejimi, arxa plan spam bildirişlərinin dayandırılması və avtomatik yenilənmə düzəlişi.",
+    "versionCode": 42,
+    "versionName": "1.41",
+    "apkName": "e-Manager_v1.41.apk",
+    "downloadUrl": "https://www.e-manager.az/api/files/mobile-apps/e-Manager_v1.41.apk",
+    "releaseNotes": "e-Manager yeni versiya: real-time sinxron çat, bildirişlər və tam real ERP əməliyyatları.",
     "forceUpdate": false
   }
 }

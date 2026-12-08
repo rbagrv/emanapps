@@ -68,7 +68,7 @@ fun AppUpdateDialog() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "e-Manager Sahibkar üçün yeni yenilənmə GitHub-da yayımlandı.",
+                            text = "e-Manager üçün yeni yenilənmə yayımlandı.",
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         )

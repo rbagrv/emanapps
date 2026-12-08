@@ -151,13 +151,15 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
             val targetDir = rootProject.file("APK_FAYLLARI")
             targetDir.mkdirs()
 
-            // Automatically remove previous Sahibkar APK files so only the latest version remains
-            targetDir.listFiles()?.filter { it.isFile && it.name.startsWith("e-Manager_Sahibkar_") && it.name.endsWith(".apk") }?.forEach { oldApk ->
+            // Automatically remove previous e-Manager APK files so only the latest version remains
+            targetDir.listFiles()?.filter {
+                it.isFile && (it.name.startsWith("e-Manager_Sahibkar_") || it.name.startsWith("e-Manager_v")) && it.name.endsWith(".apk")
+            }?.forEach { oldApk ->
                 val deleted = oldApk.delete()
-                println(">>> [Auto-Clean] Deleted previous Sahibkar APK: ${oldApk.name} (success: $deleted)")
+                println(">>> [Auto-Clean] Deleted previous APK: ${oldApk.name} (success: $deleted)")
             }
 
-            val targetApk = File(targetDir, "e-Manager_Sahibkar_v${appVersionName}.apk")
+            val targetApk = File(targetDir, "e-Manager_v${appVersionName}.apk")
             apkSource.copyTo(targetApk, overwrite = true)
             println(">>> [Auto-Copy] Successfully copied latest APK to: ${targetApk.name}")
 
@@ -172,7 +174,7 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
                         "versionName": "$appVersionName",
                         "apkName": "${targetApk.name}",
                         "downloadUrl": "https://www.e-manager.az/api/files/mobile-apps/${targetApk.name}",
-                        "releaseNotes": "Malların tam hərəkətləri hesabatı, 100% müşahidə rejimi, arxa plan spam bildirişlərinin dayandırılması və avtomatik yenilənmə düzəlişi.",
+                        "releaseNotes": "e-Manager yeni versiya: real-time sinxron çat, bildirişlər və tam real ERP əməliyyatları.",
                         "forceUpdate": false
                       }
                     """.trimIndent().trim()

@@ -59,6 +59,9 @@ class BusinessRepository {
     private val _messages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<String, List<ChatMessage>>> = _messages.asStateFlow()
 
+    private val _teamEmployees = MutableStateFlow<List<TeamEmployee>>(emptyList())
+    val teamEmployees: StateFlow<List<TeamEmployee>> = _teamEmployees.asStateFlow()
+
     private val _ownerProfile = MutableStateFlow(OwnerProfile())
     val ownerProfile: StateFlow<OwnerProfile> = _ownerProfile.asStateFlow()
 
@@ -74,8 +77,12 @@ class BusinessRepository {
     private var cashAccountsListener: ListenerRegistration? = null
     private var productsListener: ListenerRegistration? = null
     private var chatListener: ListenerRegistration? = null
+    private var employeesListener: ListenerRegistration? = null
+    private var tenantUsersListener: ListenerRegistration? = null
     private var posTransactionsListener: ListenerRegistration? = null
     private var userDocListener: ListenerRegistration? = null
+    private val lastChatMessageIds = mutableSetOf<String>()
+    private var initialChatLoaded = false
 
     // Cache customer debts from mobile_pos_transactions
     private val customerDebtFromPos = mutableMapOf<String, Double>()
@@ -176,7 +183,12 @@ class BusinessRepository {
         cashAccountsListener?.remove()
         productsListener?.remove()
         chatListener?.remove()
+        employeesListener?.remove()
+        tenantUsersListener?.remove()
         posTransactionsListener?.remove()
+        initialChatLoaded = false
+        lastChatMessageIds.clear()
+        _teamEmployees.value = emptyList()
 
         // Reset caches so previous tenant's data never bleeds into the new tenant
         realInvoices.clear()
@@ -534,11 +546,54 @@ class BusinessRepository {
             }
 
         // =========================================================
-        // 9. REAL INTERNAL CHAT: `tenants/{tenantId}/chat`
+        // 9. REAL INTERNAL CHAT & TEAM EMPLOYEES: `tenants/{tenantId}/chat`, `employees`, `users`
         // =========================================================
+        val empById = linkedMapOf<String, TeamEmployee>()
+        fun publishMergedTeam() {
+            _teamEmployees.value = empById.values.sortedBy { it.name.lowercase(Locale.getDefault()) }
+        }
+
+        employeesListener = firestore.collection("tenants")
+            .document(tenantId)
+            .collection("employees")
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) return@addSnapshotListener
+                for (doc in snap.documents) {
+                    val fullName = (doc.getString("fullName")
+                        ?: listOfNotNull(doc.getString("firstName"), doc.getString("lastName")).joinToString(" ").trim()
+                        ?: doc.getString("name")
+                        ?: "").trim()
+                    if (fullName.isBlank()) continue
+                    val role = doc.getString("position") ?: doc.getString("role") ?: "Əməkdaş"
+                    val phone = doc.getString("phone") ?: ""
+                    val linkedUid = doc.getString("userId") ?: doc.getString("uid") ?: doc.id
+                    empById[linkedUid] = TeamEmployee(linkedUid, fullName, role, phone)
+                }
+                publishMergedTeam()
+            }
+
+        tenantUsersListener = firestore.collection("users")
+            .whereArrayContains("authorizedTenants", tenantId)
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) return@addSnapshotListener
+                for (doc in snap.documents) {
+                    val name = (doc.getString("displayName")
+                        ?: listOfNotNull(doc.getString("firstName"), doc.getString("lastName")).joinToString(" ").trim()
+                        ?: doc.getString("email")?.substringBefore("@")
+                        ?: "").trim()
+                    if (name.isBlank()) continue
+                    val rolesMap = doc.get("tenantRoles") as? Map<*, *>
+                    val role = rolesMap?.get(tenantId)?.toString() ?: doc.getString("role") ?: "İstifadəçi"
+                    val phone = doc.getString("phone") ?: doc.getString("phoneNumber") ?: ""
+                    empById[doc.id] = TeamEmployee(doc.id, name, role, phone)
+                }
+                publishMergedTeam()
+            }
+
         chatListener = firestore.collection("tenants")
             .document(tenantId)
             .collection("chat")
+            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(100)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -546,10 +601,12 @@ class BusinessRepository {
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
-                    val currentUserId = auth.currentUser?.uid ?: "owner_current"
+                    val currentUserId = auth.currentUser?.uid ?: ""
+                    val currentUserName = auth.currentUser?.displayName ?: _ownerProfile.value.displayName
                     val list = snapshot.documents.mapNotNull { doc ->
                         try {
-                            val text = doc.getString("text") ?: return@mapNotNull null
+                            val rawText = doc.getString("text") ?: return@mapNotNull null
+                            val cleanText = rawText.replace(Regex("@\\[([^\\]]+)\\]\\([^)]+\\)"), "@$1")
                             val userId = doc.getString("userId") ?: ""
                             val userName = doc.getString("userName") ?: "İstifadəçi"
                             val type = doc.getString("type") ?: "text"
@@ -557,18 +614,53 @@ class BusinessRepository {
                                 ?: doc.safeTimestampMillis("timestamp")
                                 ?: System.currentTimeMillis()
 
-                            val isMine = userId == currentUserId
+                            val isMine = currentUserId.isNotBlank() && userId == currentUserId
+
+                            // Parse Web/EXE nested `task` map or flat task fields
+                            val taskMap = doc.get("task") as? Map<*, *>
+                            val parsedTask: ChatTask? = if (type == "task" || taskMap != null) {
+                                val tTitle = taskMap?.get("title")?.toString() ?: doc.getString("taskTitle") ?: cleanText
+                                val tAssignee = taskMap?.get("assigneeName")?.toString() ?: doc.getString("assignedTo") ?: "Komanda"
+                                val tDue = taskMap?.get("dueDate")?.toString() ?: doc.getString("dueDate") ?: ""
+                                val tPriorityStr = (taskMap?.get("priority")?.toString() ?: doc.getString("priority") ?: "medium").uppercase()
+                                val tStatusStr = (taskMap?.get("status")?.toString() ?: doc.getString("status") ?: "pending").uppercase()
+                                val tPriority = when (tPriorityStr) {
+                                    "URGENT", "HIGH" -> TaskPriority.URGENT
+                                    else -> TaskPriority.NORMAL
+                                }
+                                val tStatus = when (tStatusStr) {
+                                    "IN_PROGRESS" -> TaskStatus.IN_PROGRESS
+                                    "COMPLETED" -> TaskStatus.COMPLETED
+                                    else -> TaskStatus.PENDING
+                                }
+                                ChatTask(
+                                    id = doc.id,
+                                    title = tTitle,
+                                    assignedTo = tAssignee,
+                                    dueDate = tDue,
+                                    priority = tPriority,
+                                    status = tStatus
+                                )
+                            } else null
+
+                            val msgType = when {
+                                type == "task" || parsedTask != null -> MessageType.TASK
+                                type == "alert" -> MessageType.ALERT
+                                else -> MessageType.TEXT
+                            }
 
                             ChatMessage(
                                 id = doc.id,
                                 channelId = "c_general",
                                 senderId = userId,
                                 senderName = userName,
-                                senderRole = if (isMine) "Sahibkar" else "Komanda",
-                                text = text,
+                                senderRole = if (isMine) "Mən" else "Komanda",
+                                text = cleanText,
                                 timestamp = timestamp,
                                 isMine = isMine,
-                                messageType = if (type == "alert") MessageType.ALERT else MessageType.TEXT
+                                messageType = msgType,
+                                task = parsedTask,
+                                taggedEmployee = parsedTask?.assignedTo
                             )
                         } catch (e: Exception) {
                             Log.e("BusinessRepo", "Error mapping chat message ${doc.id}", e)
@@ -576,7 +668,15 @@ class BusinessRepository {
                         }
                     }.sortedBy { it.timestamp }
 
-                    val previousCount = (_messages.value["c_general"] ?: emptyList()).size
+                    val newlyAdded = if (initialChatLoaded) {
+                        list.filter { !lastChatMessageIds.contains(it.id) && !it.isMine }
+                    } else {
+                        emptyList()
+                    }
+                    lastChatMessageIds.clear()
+                    list.forEach { lastChatMessageIds.add(it.id) }
+                    initialChatLoaded = true
+
                     val map = _messages.value.toMutableMap()
                     map["c_general"] = list
                     _messages.value = map
@@ -584,17 +684,23 @@ class BusinessRepository {
                     if (list.isNotEmpty()) {
                         val lastMsg = list.last()
                         updateChannelLastMessage("c_general", lastMsg.text)
+                    }
 
-                        // Trigger push notification if a new message arrives from team / system
-                        if (list.size > previousCount && !lastMsg.isMine && previousCount > 0) {
-                            com.example.business.BusinessApp.instance?.let { ctx ->
-                                val notifTitle = if (lastMsg.messageType == MessageType.ALERT) "⚠️ ERP Bildirişi" else "💬 ${lastMsg.senderName}"
-                                com.example.business.util.NotificationHelper.showNotification(
-                                    context = ctx,
-                                    title = notifTitle,
-                                    message = lastMsg.text
-                                )
+                    newlyAdded.forEach { incoming ->
+                        val isMentioned = currentUserName.isNotBlank() &&
+                            incoming.text.contains("@$currentUserName", ignoreCase = true)
+                        com.example.business.BusinessApp.instance?.let { ctx ->
+                            val notifTitle = when {
+                                incoming.messageType == MessageType.TASK -> "📋 Yeni Tapşırıq — ${incoming.senderName}"
+                                isMentioned -> "⚡ Sizi qeyd etdilər — ${incoming.senderName}"
+                                incoming.messageType == MessageType.ALERT -> "⚠️ ERP Bildirişi"
+                                else -> "💬 ${incoming.senderName}"
                             }
+                            com.example.business.util.NotificationHelper.showNotification(
+                                context = ctx,
+                                title = notifTitle,
+                                message = incoming.text
+                            )
                         }
                     }
                 }
@@ -1875,17 +1981,53 @@ class BusinessRepository {
     }
 
     // -------------------------------------------------------------
-    // Chat Operations
+    // Chat Operations (Synced with Web & Electron EXE ERP)
     // -------------------------------------------------------------
-    fun sendMessage(channelId: String, text: String, senderRole: String = "Sahibkar") {
-        if (text.isBlank()) return
-        val currentUserId = auth.currentUser?.uid ?: "owner_current"
-        val currentUserName = auth.currentUser?.displayName ?: "Sahibkar"
+    private fun pushChatNotification(
+        title: String,
+        message: String,
+        type: String = "info",
+        recipientId: String? = null
+    ) {
+        if (activeTenantId.isBlank()) return
+        try {
+            val notifData = hashMapOf<String, Any?>(
+                "title" to title,
+                "message" to message,
+                "type" to type,
+                "link" to "/dashboard/$activeTenantId/main/comments",
+                "read" to false,
+                "recipientId" to recipientId,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            firestore.collection("tenants").document(activeTenantId)
+                .collection("notifications").add(notifData)
+        } catch (e: Exception) {
+            Log.w("BusinessRepo", "Notification dispatch error: ${e.message}")
+        }
+    }
+
+    fun sendMessage(channelId: String, text: String, senderRole: String = "İstifadəçi") {
+        if (text.isBlank() || activeTenantId.isBlank()) return
+        val trimmed = text.trim()
+        val currentUserId = auth.currentUser?.uid ?: "user_current"
+        val currentUserName = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: _ownerProfile.value.displayName.takeIf { it.isNotBlank() }
+            ?: "İstifadəçi"
         val now = System.currentTimeMillis()
+
+        // Match any @Name mentions against real team employees/users
+        val mentionedEmployees = _teamEmployees.value.filter { emp ->
+            emp.name.isNotBlank() && trimmed.contains("@${emp.name}", ignoreCase = true)
+        }
+        var structuredText = trimmed
+        mentionedEmployees.forEach { emp ->
+            structuredText = structuredText.replace("@${emp.name}", "@[${emp.name}](${emp.id})", ignoreCase = true)
+        }
 
         try {
             val chatData = hashMapOf(
-                "text" to text.trim(),
+                "text" to structuredText,
                 "type" to "text",
                 "userId" to currentUserId,
                 "userName" to currentUserName,
@@ -1894,6 +2036,28 @@ class BusinessRepository {
             )
             firestore.collection("tenants").document(activeTenantId)
                 .collection("chat").add(chatData)
+
+            if (mentionedEmployees.isNotEmpty()) {
+                val preview = if (trimmed.length > 60) trimmed.take(57) + "..." else trimmed
+                mentionedEmployees.forEach { emp ->
+                    if (emp.id != currentUserId) {
+                        pushChatNotification(
+                            title = "Sizi daxili çatda qeyd etdilər",
+                            message = "$currentUserName: \"$preview\"",
+                            type = "info",
+                            recipientId = emp.id
+                        )
+                    }
+                }
+            } else {
+                val preview = if (trimmed.length > 60) trimmed.take(57) + "..." else trimmed
+                pushChatNotification(
+                    title = "$currentUserName (Daxili Çat)",
+                    message = preview,
+                    type = "info",
+                    recipientId = null
+                )
+            }
         } catch (e: Exception) {
             Log.w("BusinessRepo", "Send chat error: ${e.message}")
         }
@@ -1904,25 +2068,17 @@ class BusinessRepository {
             id = UUID.randomUUID().toString(),
             channelId = channelId,
             senderId = currentUserId,
-            senderName = "Mən ($senderRole)",
+            senderName = currentUserName,
             senderRole = senderRole,
-            text = text.trim(),
+            text = trimmed,
             timestamp = now,
             isMine = true
         )
         list.add(newMsg)
         currentMap[channelId] = list
         _messages.value = currentMap
-        updateChannelLastMessage(channelId, text.trim())
+        updateChannelLastMessage(channelId, trimmed)
     }
-
-    val teamEmployees = listOf(
-        TeamEmployee("emp_1", "Elmir Qasımov", "Baş Kassir", "+994 50 123 45 67"),
-        TeamEmployee("emp_2", "Rəşad Əliyev", "Anbardar", "+994 55 234 56 78"),
-        TeamEmployee("emp_3", "Leyla Məmmədova", "Baş Mühasib", "+994 70 345 67 89"),
-        TeamEmployee("emp_4", "Kamran Vəliyev", "Satış Meneceri", "+994 51 456 78 90"),
-        TeamEmployee("emp_5", "Aysel İsmayılova", "Kassir-Operator", "+994 77 567 89 01")
-    )
 
     fun assignTask(
         channelId: String,
@@ -1931,6 +2087,7 @@ class BusinessRepository {
         dueDate: String,
         priority: TaskPriority
     ) {
+        if (activeTenantId.isBlank() || taskTitle.isBlank()) return
         val taskId = UUID.randomUUID().toString()
         val task = ChatTask(
             id = taskId,
@@ -1940,18 +2097,21 @@ class BusinessRepository {
             priority = priority,
             status = TaskStatus.PENDING
         )
-        val text = "📋 TAPŞIRIQ: $taskTitle\nİcraçı: @${assignedToEmployee.name} (${assignedToEmployee.role})\nSon Tarix: $dueDate"
+        val text = "📋 TAPŞIRIQ: $taskTitle\nİcraçı: @[${assignedToEmployee.name}](${assignedToEmployee.id})\nSon Tarix: $dueDate"
 
-        val currentUserId = auth.currentUser?.uid ?: "owner_current"
+        val currentUserId = auth.currentUser?.uid ?: "user_current"
+        val currentUserName = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: _ownerProfile.value.displayName.takeIf { it.isNotBlank() }
+            ?: "Rəhbər"
         val now = System.currentTimeMillis()
 
         val newMsg = ChatMessage(
             id = taskId,
             channelId = channelId,
             senderId = currentUserId,
-            senderName = "Mən (Sahibkar)",
-            senderRole = "Sahibkar",
-            text = text,
+            senderName = currentUserName,
+            senderRole = "Rəhbər",
+            text = text.replace(Regex("@\\[([^\\]]+)\\]\\([^)]+\\)"), "@$1"),
             timestamp = now,
             isMine = true,
             messageType = MessageType.TASK,
@@ -1966,31 +2126,49 @@ class BusinessRepository {
         _messages.value = currentMap
         updateChannelLastMessage(channelId, "📋 Yeni tapşırıq: $taskTitle")
 
-        // Trigger local notification so offline/background catches it
-        com.example.business.BusinessApp.instance?.let { ctx ->
-            com.example.business.util.NotificationHelper.showNotification(
-                context = ctx,
-                title = "📋 Yeni Tapşırıq Təyin Edildi",
-                message = "${assignedToEmployee.name} üçün tapşırıq: $taskTitle ($dueDate)"
-            )
-        }
-
         try {
-            val taskData = hashMapOf(
+            val priorityLower = when (priority) {
+                TaskPriority.URGENT -> "urgent"
+                else -> "medium"
+            }
+            val nestedTask = hashMapOf<String, Any?>(
+                "id" to taskId,
+                "title" to taskTitle,
+                "description" to "",
+                "assigneeId" to assignedToEmployee.id,
+                "assigneeName" to assignedToEmployee.name,
+                "createdById" to currentUserId,
+                "createdByName" to currentUserName,
+                "dueDate" to dueDate,
+                "priority" to priorityLower,
+                "status" to "pending"
+            )
+            val taskData = hashMapOf<String, Any?>(
                 "text" to text,
                 "type" to "task",
+                "task" to nestedTask,
                 "taskTitle" to taskTitle,
                 "assignedTo" to assignedToEmployee.name,
                 "assignedRole" to assignedToEmployee.role,
                 "dueDate" to dueDate,
-                "priority" to priority.name,
-                "status" to "PENDING",
+                "priority" to priorityLower,
+                "status" to "pending",
                 "userId" to currentUserId,
-                "userName" to "Sahibkar",
+                "userName" to currentUserName,
+                "userAvatar" to null,
                 "createdAt" to FieldValue.serverTimestamp()
             )
             firestore.collection("tenants").document(activeTenantId)
                 .collection("chat").document(taskId).set(taskData)
+
+            if (assignedToEmployee.id != currentUserId) {
+                pushChatNotification(
+                    title = "📌 Sizə yeni tapşırıq təyin edildi!",
+                    message = "$currentUserName: \"$taskTitle\" ($dueDate)",
+                    type = "warning",
+                    recipientId = assignedToEmployee.id
+                )
+            }
         } catch (e: Exception) {
             Log.w("BusinessRepo", "Error saving task to Firestore: ${e.message}")
         }
@@ -2013,9 +2191,22 @@ class BusinessRepository {
             currentMap[channelId] = list
             _messages.value = currentMap
 
+            val statusLower = when (newStatus) {
+                TaskStatus.IN_PROGRESS -> "in_progress"
+                TaskStatus.COMPLETED -> "completed"
+                TaskStatus.PENDING -> "pending"
+            }
+
             try {
                 firestore.collection("tenants").document(activeTenantId)
-                    .collection("chat").document(taskId).update("status", newStatus.name)
+                    .collection("chat").document(taskId)
+                    .update(
+                        mapOf(
+                            "status" to statusLower,
+                            "task.status" to statusLower,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
             } catch (e: Exception) {
                 Log.w("BusinessRepo", "Error updating task status: ${e.message}")
             }

@@ -38,6 +38,7 @@ fun ChatScreen(
     val channels by viewModel.channels.collectAsState()
     val selectedChannel by viewModel.selectedChannel.collectAsState()
     val messages by viewModel.currentMessages.collectAsState()
+    val teamEmployees by viewModel.teamEmployees.collectAsState()
     val inputText by viewModel.chatInputText.collectAsState()
 
     var showChannelSelector by remember { mutableStateOf(false) }
@@ -240,7 +241,7 @@ fun ChatScreen(
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    viewModel.teamEmployees.forEach { emp ->
+                    teamEmployees.forEach { emp ->
                         Surface(
                             onClick = {
                                 val current = viewModel.chatInputText.value
@@ -290,7 +291,7 @@ fun ChatScreen(
     // 2. Assign Task Dialog
     if (showAssignTaskDialog) {
         var taskTitle by remember { mutableStateOf("") }
-        var selectedEmployee by remember { mutableStateOf(viewModel.teamEmployees.firstOrNull()) }
+        var selectedEmployee by remember { mutableStateOf(teamEmployees.firstOrNull()) }
         var dueDate by remember { mutableStateOf("Bu gün 19:00") }
         var isUrgent by remember { mutableStateOf(false) }
 
@@ -316,7 +317,7 @@ fun ChatScreen(
 
                     Text("Məsul İşçi:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        viewModel.teamEmployees.forEach { emp ->
+                        teamEmployees.forEach { emp ->
                             val isSel = selectedEmployee?.id == emp.id
                             FilterChip(
                                 selected = isSel,

@@ -40,7 +40,7 @@ fun PinLockScreen(
         if (activity != null && isBiometricEnabled) {
             BiometricHelper.showBiometricPrompt(
                 activity = activity,
-                title = "e-Manager Sahibkar Girişi",
+                title = "e-Manager Girişi",
                 subtitle = "Barmaq iziniz və ya Face ID ilə kiliddən çıxarın",
                 negativeButtonText = "PIN ilə daxil ol",
                 onSuccess = {

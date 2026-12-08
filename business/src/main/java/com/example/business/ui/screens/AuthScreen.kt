@@ -85,7 +85,7 @@ fun AuthScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.BusinessCenter,
-                            contentDescription = "e-Manager Sahibkar",
+                            contentDescription = "e-Manager",
                             tint = Color.White,
                             modifier = Modifier.size(38.dp)
                         )
@@ -95,7 +95,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "e-Manager Sahibkar",
+                    text = "e-Manager",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -150,7 +150,7 @@ fun AuthScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    "Yeni Sahibkar Qeydiyyatı",
+                                    "Yeni Hesab Qeydiyyatı",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = if (activeTab == 1) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -208,17 +208,6 @@ fun AuthScreen(
                                     ) {
                                         Text("Qeydiyyata Keç", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
-
-                                    Button(
-                                        onClick = {
-                                            viewModel.loginAsDemoOwner()
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
-                                    ) {
-                                        Text("Demo Sahibkar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
                                 }
                             }
                         }
@@ -236,7 +225,7 @@ fun AuthScreen(
                             authError = null
                         },
                         label = { Text("ERP E-poçt / İstifadəçi adı") },
-                        placeholder = { Text("sahibkar@emanager.az") },
+                        placeholder = { Text("admin@emanager.az") },
                         leadingIcon = {
                             Icon(Icons.Default.Mail, contentDescription = null)
                         },
@@ -301,38 +290,12 @@ fun AuthScreen(
                             )
                         } else {
                             Text(
-                                text = "Sahibkar Kabinetinə Daxil Ol",
+                                text = "Sistemə Daxil Ol",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // PROMINENT DEMO CARD
-                    FilledTonalButton(
-                        onClick = {
-                            viewModel.loginAsDemoOwner()
-                        },
-                        enabled = !isLoading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Storefront,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "⚡ Sınaq / Demo Sahibkar Rejimi (1 Toxunuşla)",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -375,7 +338,7 @@ fun AuthScreen(
                     OutlinedTextField(
                         value = regNameInput,
                         onValueChange = { regNameInput = it; authError = null },
-                        label = { Text("Sahibkarın Adı və Soyadı") },
+                        label = { Text("Ad və Soyad") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -519,7 +482,7 @@ fun AuthScreen(
                             )
                         } else {
                             Text(
-                                text = "Sahibkar Kimi Qeydiyyatdan Keç və Başla",
+                                text = "Qeydiyyatdan Keç və Başla",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White

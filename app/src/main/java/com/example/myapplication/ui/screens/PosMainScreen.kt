@@ -666,14 +666,14 @@ fun PosMainScreen(
                                     if (launchIntent != null) {
                                         context.startActivity(launchIntent)
                                     } else {
-                                        Toast.makeText(context, "Sahibkar tətbiqi tapılmadı", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "e-Manager tətbiqi tapılmadı", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.BusinessCenter,
-                                    contentDescription = "Sahibkar Panelinə Keç",
+                                    contentDescription = "e-Manager Panelinə Keç",
                                     tint = Color.White
                                 )
                             }

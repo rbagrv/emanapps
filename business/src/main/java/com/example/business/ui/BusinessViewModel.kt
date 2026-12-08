@@ -43,7 +43,7 @@ class BusinessViewModel(
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     val companyName = MutableStateFlow(prefs.getString("erp_tenant_name", "Global Ticarət MMC") ?: "Global Ticarət MMC")
-    val ownerName = MutableStateFlow(prefs.getString("owner_name", "Cənab Sahibkar") ?: "Cənab Sahibkar")
+    val ownerName = MutableStateFlow(prefs.getString("owner_name", "Rəhbər") ?: "Rəhbər")
     val savedPin = MutableStateFlow(prefs.getString("pos_pin", "1234") ?: "1234")
     val isBiometricEnabled = MutableStateFlow(prefs.getBoolean("pos_biometric_enabled", true))
 
@@ -293,11 +293,11 @@ class BusinessViewModel(
             msg.contains("RecaptchaAction", ignoreCase = true) ||
             msg.contains("Initial task failed", ignoreCase = true) ||
             msg.contains("malformed or has expired", ignoreCase = true) ->
-                "Daxil edilən e-poçt və ya şifrə yanlışdır (və ya bu hesab qeydiyyatdan keçməyib). Zəhmət olmasa məlumatları yoxlayın, yeni hesab üçün 'Qeydiyyat' bölməsinə keçin və ya dərhal 'Sınaq Sahibkar Girişi' ilə davam edin."
+                "Daxil edilən e-poçt və ya şifrə yanlışdır (və ya bu hesab qeydiyyatdan keçməyib). Zəhmət olmasa məlumatları yoxlayın və ya 'Qeydiyyat' bölməsinə keçin."
 
             msg.contains("user-not-found", ignoreCase = true) ||
             msg.contains("no user record", ignoreCase = true) ->
-                "Bu e-poçt ilə sahibkar hesabı tapılmadı. Zəhmət olmasa 'Qeydiyyat' bölməsindən yeni sahibkar hesabı açın."
+                "Bu e-poçt ilə hesab tapılmadı. Zəhmət olmasa 'Qeydiyyat' bölməsindən yeni hesab açın."
 
             msg.contains("email-already-in-use", ignoreCase = true) ||
             msg.contains("already in use", ignoreCase = true) ->
@@ -319,40 +319,12 @@ class BusinessViewModel(
         }
     }
 
-    fun loginAsDemoOwner() {
-        val demoTenant = Tenant(
-            id = "IZrfGLfOkcwzP3RSCHzt",
-            name = "Global Ticarət MMC",
-            voen = "1802938471"
-        )
-        ownerName.value = "Rəşad Bağırov (Sahibkar)"
-        companyName.value = "Global Ticarət MMC"
-        prefs.edit()
-            .putString("owner_name", "Rəşad Bağırov (Sahibkar)")
-            .putString("erp_tenant_name", "Global Ticarət MMC")
-            .putString("erp_tenant_id", "IZrfGLfOkcwzP3RSCHzt")
-            .putString("erp_email", "sahibkar@emanager.az")
-            .apply()
-        selectTenant(demoTenant)
-        _appStage.value = BusinessAppStage.MAIN
-    }
-
     fun login(email: String, password: String, onResult: (Boolean, String?) -> Unit) {
         val trimmedEmail = email.trim()
         val trimmedPass = password.trim()
 
         if (trimmedEmail.isBlank() || trimmedPass.isBlank()) {
             onResult(false, "Zəhmət olmasa e-poçt və şifrəni daxil edin!")
-            return
-        }
-
-        // Fast-path ONLY for explicit demo credentials
-        if ((trimmedEmail.equals("demo@emanager.az", ignoreCase = true) ||
-            trimmedEmail.equals("sahibkar@emanager.az", ignoreCase = true) ||
-            trimmedEmail.equals("admin", ignoreCase = true)) &&
-            (trimmedPass == "demo123" || trimmedPass == "admin" || trimmedPass == "password123")) {
-            loginAsDemoOwner()
-            onResult(true, null)
             return
         }
 
@@ -372,13 +344,8 @@ class BusinessViewModel(
                 }
             }
             .addOnFailureListener { exception ->
-                if (trimmedEmail.contains("demo") || trimmedPass == "demo123" || trimmedPass == "password123") {
-                    loginAsDemoOwner()
-                    onResult(true, null)
-                } else {
-                    val friendlyError = formatFirebaseAuthError(exception)
-                    onResult(false, friendlyError)
-                }
+                val friendlyError = formatFirebaseAuthError(exception)
+                onResult(false, friendlyError)
             }
     }
 
@@ -800,13 +767,12 @@ class BusinessViewModel(
         val text = chatInputText.value
         val channelId = selectedChannel.value?.id ?: return
         if (text.isNotBlank()) {
-            repository.sendMessage(channelId, text, senderRole = "Sahibkar")
+            repository.sendMessage(channelId, text, senderRole = "Rəhbər")
             chatInputText.value = ""
         }
     }
 
-    val teamEmployees: List<TeamEmployee>
-        get() = repository.teamEmployees
+    val teamEmployees: StateFlow<List<TeamEmployee>> = repository.teamEmployees
 
     fun assignTask(title: String, employee: TeamEmployee, dueDate: String, priority: TaskPriority) {
         val channelId = selectedChannel.value?.id ?: "c_general"
@@ -828,7 +794,7 @@ class BusinessViewModel(
 
     fun sendPredefinedChatMessage(text: String) {
         val channelId = selectedChannel.value?.id ?: "c_general"
-        repository.sendMessage(channelId, text, senderRole = "Sahibkar")
+        repository.sendMessage(channelId, text, senderRole = "Rəhbər")
     }
 
     fun setThemeMode(mode: ThemeMode) {

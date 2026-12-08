@@ -22,7 +22,7 @@ object BiometricHelper {
 
     fun showBiometricPrompt(
         activity: FragmentActivity,
-        title: String = "e-Manager Sahibkar Girişi",
+        title: String = "e-Manager Girişi",
         subtitle: String = "Barmaq iziniz və ya Face ID ilə daxil olun",
         negativeButtonText: String = "PIN ilə daxil ol",
         onSuccess: () -> Unit,

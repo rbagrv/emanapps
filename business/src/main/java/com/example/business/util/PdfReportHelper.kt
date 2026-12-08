@@ -55,7 +55,7 @@ object PdfReportHelper {
 
             paint.textSize = 11f
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            canvas.drawText("Rəsmi Elektron Hesabat Sənədi • Sahibkar Portalı", 35f, 60f, paint)
+            canvas.drawText("Rəsmi Elektron Hesabat Sənədi • e-Manager", 35f, 60f, paint)
 
             yPos = 100f
 
@@ -226,7 +226,7 @@ object PdfReportHelper {
             paint.color = Color.parseColor("#6B7280")
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textSize = 10f
-            canvas.drawText("Məsul Şəxs / Sahibkar: _____________________", 45f, yPos, paint)
+            canvas.drawText("Məsul Şəxs: _____________________", 45f, yPos, paint)
             canvas.drawText("Möhür / İmza yeri: (M.Y.)", (pageWidth - 200).toFloat(), yPos, paint)
 
             yPos += 30f

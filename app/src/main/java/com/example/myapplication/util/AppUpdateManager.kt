@@ -55,6 +55,7 @@ sealed class PosUpdateStatus {
 
 object PosAppUpdateManager {
     private const val TAG = "PosAppUpdateManager"
+    private const val R2_MANIFEST_URL = "https://www.e-manager.az/api/files/mobile-apps/app_updates.json"
     private const val UPDATES_MANIFEST_URL = "https://raw.githubusercontent.com/rbagrv/emanapps/main/app_updates.json"
     private const val D1_QUERY_URL = "https://api.cloudflare.com/client/v4/accounts/998c5b83aa3cdafa7f4325d5ee1791f2/d1/database/682601ec-f260-421b-bbe3-d9824fd82b95/query"
     private const val D1_AUTH_TOKEN = "Bearer cfat_fRTPrXdOjVACm5ibMRhczAs5tNjKlgxmgomAyuyO58760cf8"
@@ -110,10 +111,10 @@ object PosAppUpdateManager {
         }
     }
 
-    private fun fetchFromGitHub(): PosUpdateInfo? {
+    private fun fetchFromManifestUrl(url: String): PosUpdateInfo? {
         return try {
             val request = Request.Builder()
-                .url("$UPDATES_MANIFEST_URL?nocache=${System.currentTimeMillis()}")
+                .url("$url?nocache=${System.currentTimeMillis()}")
                 .header("Cache-Control", "no-cache")
                 .build()
             val response = httpClient.newCall(request).execute()
@@ -131,10 +132,14 @@ object PosAppUpdateManager {
                 forceUpdate = posJson.get("forceUpdate")?.asBoolean ?: false
             )
         } catch (e: Exception) {
-            Log.w(TAG, "GitHub update check error: ${e.message}")
+            Log.w(TAG, "Manifest update check error ($url): ${e.message}")
             null
         }
     }
+
+    private fun fetchFromR2(): PosUpdateInfo? = fetchFromManifestUrl(R2_MANIFEST_URL)
+
+    private fun fetchFromGitHub(): PosUpdateInfo? = fetchFromManifestUrl(UPDATES_MANIFEST_URL)
 
     private fun showUpdateNotification(context: Context, info: PosUpdateInfo) {
         try {
@@ -185,7 +190,7 @@ object PosAppUpdateManager {
                     _updateStatus.value = PosUpdateStatus.Checking
                 }
 
-                val info = fetchFromD1() ?: fetchFromGitHub()
+                val info = fetchFromR2() ?: fetchFromGitHub() ?: fetchFromD1()
                 if (info == null) {
                     val status = PosUpdateStatus.Error("Yenilənmə serverinə qoşulmaq mümkün olmadı")
                     if (!forceSilent) _updateStatus.value = status

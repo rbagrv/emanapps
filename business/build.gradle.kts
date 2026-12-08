@@ -171,7 +171,7 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
                         "versionCode": $appVersionCode,
                         "versionName": "$appVersionName",
                         "apkName": "${targetApk.name}",
-                        "downloadUrl": "https://raw.githubusercontent.com/rbagrv/emanapps/main/APK_FAYLLARI/${targetApk.name}",
+                        "downloadUrl": "https://www.e-manager.az/api/files/mobile-apps/${targetApk.name}",
                         "releaseNotes": "Malların tam hərəkətləri hesabatı, 100% müşahidə rejimi, arxa plan spam bildirişlərinin dayandırılması və avtomatik yenilənmə düzəlişi.",
                         "forceUpdate": false
                       }

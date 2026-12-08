@@ -56,6 +56,7 @@ sealed class UpdateStatus {
 
 object AppUpdateManager {
     private const val TAG = "AppUpdateManager"
+    private const val R2_MANIFEST_URL = "https://www.e-manager.az/api/files/mobile-apps/app_updates.json"
     private const val UPDATES_MANIFEST_URL = "https://raw.githubusercontent.com/rbagrv/emanapps/main/app_updates.json"
     private const val D1_QUERY_URL = "https://api.cloudflare.com/client/v4/accounts/${D1ApiClient.CF_ACCOUNT_ID}/d1/database/${D1ApiClient.CF_D1_DATABASE_ID}/query"
     private const val UPDATE_CHANNEL_ID = "emanager_business_updates"
@@ -110,10 +111,10 @@ object AppUpdateManager {
         }
     }
 
-    private fun fetchFromGitHub(): AppUpdateInfo? {
+    private fun fetchFromManifestUrl(url: String): AppUpdateInfo? {
         return try {
             val request = Request.Builder()
-                .url("$UPDATES_MANIFEST_URL?nocache=${System.currentTimeMillis()}")
+                .url("$url?nocache=${System.currentTimeMillis()}")
                 .header("Cache-Control", "no-cache")
                 .build()
             val response = httpClient.newCall(request).execute()
@@ -131,10 +132,14 @@ object AppUpdateManager {
                 forceUpdate = businessJson.get("forceUpdate")?.asBoolean ?: false
             )
         } catch (e: Exception) {
-            Log.w(TAG, "GitHub update check error: ${e.message}")
+            Log.w(TAG, "Manifest update check error ($url): ${e.message}")
             null
         }
     }
+
+    private fun fetchFromR2(): AppUpdateInfo? = fetchFromManifestUrl(R2_MANIFEST_URL)
+
+    private fun fetchFromGitHub(): AppUpdateInfo? = fetchFromManifestUrl(UPDATES_MANIFEST_URL)
 
     private fun showUpdateNotification(context: Context, info: AppUpdateInfo) {
         try {
@@ -185,7 +190,7 @@ object AppUpdateManager {
                     _updateStatus.value = UpdateStatus.Checking
                 }
 
-                val info = fetchFromD1() ?: fetchFromGitHub()
+                val info = fetchFromR2() ?: fetchFromGitHub() ?: fetchFromD1()
                 if (info == null) {
                     val status = UpdateStatus.Error("Yenilənmə serverinə qoşulmaq mümkün olmadı")
                     if (!forceSilent) _updateStatus.value = status
